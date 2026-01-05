@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My-Motor ESP8266</title>
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+<style>
+body {
+  background:#111;
+  color:white;
+  font-family:Arial;
+  text-align:center;
+  margin:0;
+}
+
+h2 { margin:15px 0; }
+
+/* ESP STATUS */
+.status {
+  width:16px;
+  height:16px;
+  border-radius:50%;
+  display:inline-block;
+  background:red;
+}
+
+/* BUTTONS */
+.btn {
+  width:120px;
+  height:120px;
+  border-radius:50%;
+  border:none;
+  font-size:20px;
+  font-weight:bold;
+  color:white;
+  margin:15px;
+}
+
+.green { background:#00b300; }
+.redbtn { background:#cc0000; }
+
+.green:active { background:#006600; }
+.redbtn:active { background:#800000; }
+
+/* INPUT INDICATORS */
+.indicator {
+  width:90%;
+  max-width:360px;
+  margin:14px auto;
+  padding:20px;
+  font-size:22px;
+  border-radius:14px;
+}
+
+.high { background:#b30000; }   /* RED */
+.low  { background:#006600; }   /* GREEN */
+.wait { background:#444; }      /* WAIT */
+</style>
+</head>
+
+<body>
+
+<h2>My-Motor (ESP8266)</h2>
+
+ESP Status :
+<span id="esp" class="status"></span>
+
+<br><br>
+
+<!-- 🔵 RELAY 1 -->
+<button class="btn green"
+ontouchstart="send('esp8266/relay1')"
+onmousedown="send('esp8266/relay1')">
+START
+</button>
+
+<!-- 🔵 RELAY 2 -->
+<button class="btn redbtn"
+ontouchstart="send('esp8266/relay2')"
+onmousedown="send('esp8266/relay2')">
+STOP
+</button>
+
+<!-- 🔵 INPUT INDICATORS -->
+<div id="in1" class="indicator wait">মোটর চালু করার জন্য প্রস্তুত : WAITING...</div>
+<div id="in2" class="indicator wait">মটর স্টেট : WAITING...</div>
+<div id="in3" class="indicator wait">পানি স্টেট : WAITING...</div>
+
+<script>
+/* 🔵 MQTT WebSocket Connect */
+const client = mqtt.connect("wss://broker.hivemq.com:8884/mqtt");
+
+client.on("connect", () => {
+  document.getElementById("esp").style.background = "lime";
+
+  /* 🔵 ESP8266 Topics Subscribe */
+  client.subscribe("esp8266/input1");
+  client.subscribe("esp8266/input2");
+  client.subscribe("esp8266/input3");
+  client.subscribe("esp8266/status");
+});
+
+client.on("close", () => {
+  document.getElementById("esp").style.background = "red";
+});
+
+client.on("message", (topic, message) => {
+  const msg = message.toString();
+
+  /* 🔵 ESP8266 ONLINE / OFFLINE */
+  if (topic === "esp8266/status") {
+    document.getElementById("esp").style.background =
+      msg === "ONLINE" ? "lime" : "red";
+  }
+
+  /* 🔵 INPUT HANDLING */
+  if (topic.startsWith("esp8266/input")) {
+    const num = topic.slice(-1);
+    const el = document.getElementById("in" + num);
+
+    if (num === "1") {
+      if (msg === "HIGH") {
+        el.className = "indicator high";
+        el.innerHTML = "মোটর চালু করার জন্য প্রস্তুত না";
+      } else {
+        el.className = "indicator low";
+        el.innerHTML = "মোটর চালু করার জন্য প্রস্তুত";
+      }
+    }
+
+    if (num === "2") {
+      if (msg === "HIGH") {
+        el.className = "indicator high";
+        el.innerHTML = "মোটর চালু না";
+      } else {
+        el.className = "indicator low";
+        el.innerHTML = "মোটর চালু";
+      }
+    }
+
+    if (num === "3") {
+      if (msg === "HIGH") {
+        el.className = "indicator high";
+        el.innerHTML = "পানি উঠতেছে না";
+      } else {
+        el.className = "indicator low";
+        el.innerHTML = "পানি উঠতেছে";
+      }
+    }
+  }
+});
+
+/* 🔵 SEND RELAY COMMAND */
+function send(topic) {
+  client.publish(topic, "ON");
+}
+</script>
+
+</body>
+</html>
