@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My-Motor ESP8266</title>
+<title>My-Motor</title>
 
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 
@@ -52,50 +52,49 @@ h2 { margin:15px 0; }
   padding:20px;
   font-size:22px;
   border-radius:14px;
+  background:#333;
 }
 
-.high { background:#b30000; }   /* RED */
-.low  { background:#006600; }   /* GREEN */
-.wait { background:#444; }      /* WAIT */
+.high { background:#b30000; }
+.low  { background:#006600; }
+.wait { background:#444; }
 </style>
 </head>
 
 <body>
 
-<h2>My-Motor (ESP8266)</h2>
+<h2>My-Motor</h2>
 
 ESP Status :
 <span id="esp" class="status"></span>
 
 <br><br>
 
-<!-- 🔵 RELAY 1 -->
 <button class="btn green"
 ontouchstart="send('esp8266/relay1')"
 onmousedown="send('esp8266/relay1')">
 START
 </button>
 
-<!-- 🔵 RELAY 2 -->
 <button class="btn redbtn"
 ontouchstart="send('esp8266/relay2')"
 onmousedown="send('esp8266/relay2')">
 STOP
 </button>
 
-<!-- 🔵 INPUT INDICATORS -->
-<div id="in1" class="indicator wait">মোটর চালু করার জন্য প্রস্তুত : WAITING...</div>
+<div id="in1" class="indicator wait">সুরক্ষা ব্যাবস্থা : WAITING...</div>
 <div id="in2" class="indicator wait">মটর স্টেট : WAITING...</div>
 <div id="in3" class="indicator wait">পানি স্টেট : WAITING...</div>
 
 <script>
-/* 🔵 MQTT WebSocket Connect */
 const client = mqtt.connect("wss://broker.hivemq.com:8884/mqtt");
 
+let espOnline = false; // ESP অনলাইনে আছে কি না ট্র্যাক করার জন্য
+
 client.on("connect", () => {
+  espOnline = true;
   document.getElementById("esp").style.background = "lime";
 
-  /* 🔵 ESP8266 Topics Subscribe */
   client.subscribe("esp8266/input1");
   client.subscribe("esp8266/input2");
   client.subscribe("esp8266/input3");
@@ -103,24 +102,41 @@ client.on("connect", () => {
 });
 
 client.on("close", () => {
+  espOnline = false;
   document.getElementById("esp").style.background = "red";
+  // ESP অফলাইনে গেলে সেন্সরকে "CARRENT নেই" দেখানো
+  for (let i=1;i<=3;i++){
+    const el = document.getElementById("in"+i);
+    el.className = "indicator wait";
+    el.innerHTML = "কারেন্ট নেই";
+  }
 });
 
 client.on("message", (topic, message) => {
   const msg = message.toString();
 
-  /* 🔵 ESP8266 ONLINE / OFFLINE */
+  /* ESP STATUS */
   if (topic === "esp8266/status") {
+    espOnline = (msg === "ONLINE");
     document.getElementById("esp").style.background =
-      msg === "ONLINE" ? "lime" : "red";
+      espOnline ? "lime" : "red";
+
+    if(!espOnline){
+      for (let i=1;i<=3;i++){
+        const el = document.getElementById("in"+i);
+        el.className = "indicator wait";
+        el.innerHTML = "কারেন্ট নেই";
+      }
+    }
   }
 
-  /* 🔵 INPUT HANDLING */
-  if (topic.startsWith("esp8266/input")) {
+  /* INPUT STATUS - শুধু ESP অনলাইনে থাকলে আপডেট হবে */
+  if (espOnline && topic.startsWith("esp8266/input")) {
     const num = topic.slice(-1);
     const el = document.getElementById("in" + num);
 
-    if (num === "1") {
+    /* INPUT 1 */
+    if (num == "1") {
       if (msg === "HIGH") {
         el.className = "indicator high";
         el.innerHTML = "মোটর চালু করার জন্য প্রস্তুত না";
@@ -130,7 +146,8 @@ client.on("message", (topic, message) => {
       }
     }
 
-    if (num === "2") {
+    /* INPUT 2 */
+    if (num == "2") {
       if (msg === "HIGH") {
         el.className = "indicator high";
         el.innerHTML = "মোটর চালু না";
@@ -140,7 +157,8 @@ client.on("message", (topic, message) => {
       }
     }
 
-    if (num === "3") {
+    /* INPUT 3 */
+    if (num == "3") {
       if (msg === "HIGH") {
         el.className = "indicator high";
         el.innerHTML = "পানি উঠতেছে না";
@@ -152,7 +170,7 @@ client.on("message", (topic, message) => {
   }
 });
 
-/* 🔵 SEND RELAY COMMAND */
+/* SEND COMMAND */
 function send(topic) {
   client.publish(topic, "ON");
 }
